@@ -1,5 +1,5 @@
 local opt = vim.opt
-opt.guicursor = "i:block"
+opt.guicursor = "n-v-c:block,i-ci-ve:ver25"
 opt.signcolumn = "yes:1"
 opt.termguicolors = true
 opt.ignorecase = true
@@ -24,6 +24,11 @@ opt.completeopt = { "menuone", "popup", "noinsert" }
 opt.winborder = "rounded"
 opt.hlsearch = false
 opt.tags = { ".tags", "tags" }
+opt.splitright = true
+-- Make :Man open in a vertical split on the right.
+-- The modern man plugin has no "open mode" var; it honors the command's
+-- modifiers, so expand `:Man` -> `:vert Man` and let splitright pick the side.
+vim.cmd([[cnoreabbrev <expr> Man (getcmdtype() == ':' && getcmdline() ==# 'Man') ? 'vert Man' : 'Man']])
 
 vim.cmd.filetype("plugin indent on")
 
@@ -43,7 +48,7 @@ map("n", "<Leader>Q", "<cmd>q!<CR>", s)
 map({ "n", "x" }, "<leader>y", '"+y')
 map({ "n", "x" }, "<leader>d", '"+d')
 map("n", "<leader>chd", '<cmd>lua vim.fn.chdir(vim.fn.expand("%:p:h"))<CR>')
-map({ "n", "v", "x" }, "<leader>v", "<Cmd>edit /Users/ishan.zuaim/.config/nvim-new/init.lua<CR>")
+map({ "n", "v", "x" }, "<leader>v", "<Cmd>edit /Users/ishan.zuaim/.config/nvim/init.lua<CR>")
 
 vim.keymap.set("n", "]m", function()
     local ok = pcall(vim.cmd, "bmodified")
@@ -68,13 +73,13 @@ autocmd('TextYankPost', {
 })
 
 vim.api.nvim_create_autocmd('FileType', {
-    pattern = { 'bicep', 'markdown', 'rust', 'yaml' },
+    pattern = { 'bicep', 'c', 'elm', 'markdown', 'rust', 'yaml', 'elixir', "heex", "eex", "html", "css" },
     callback = function() vim.treesitter.start() end,
 })
 
 vim.pack.add({
     { src = "https://github.com/lewis6991/gitsigns.nvim" },
-    { src = "https://github.com/vague2k/vague.nvim" },
+    -- { src = "https://github.com/vague2k/vague.nvim" },
     { src = "https://github.com/stevearc/oil.nvim" },
     { src = "https://github.com/neovim/nvim-lspconfig" },
     { src = "https://github.com/mason-org/mason.nvim" },
@@ -86,13 +91,75 @@ vim.pack.add({
     { src = "https://github.com/christoomey/vim-tmux-navigator" },
     { src = "https://github.com/stevearc/conform.nvim" },
     { src = 'https://github.com/vieitesss/miniharp.nvim' },
-    { src = 'https://github.com/ThePrimeagen/vim-be-good' }
+    { src = 'https://github.com/ThePrimeagen/vim-be-good' },
+    { src = 'https://github.com/bjarneo/vantablack.nvim' },
+    { src = 'https://github.com/folke/tokyonight.nvim' },
+    { src = 'https://github.com/shortcuts/no-neck-pain.nvim' },
+    { src = 'https://github.com/windwp/nvim-autopairs' },
+    { src = 'https://github.com/j-hui/fidget.nvim' },
 })
-vim.cmd("colorscheme vague")
+require("fidget").setup({})
+require("tokyonight").setup({
+    style = "night", -- darkest tokyonight variant
+})
+vim.cmd("colorscheme tokyonight-night")
 vim.cmd(":hi statusline guibg=NONE")
 
 
-vim.lsp.enable({ "lua_ls", "vtsls", "bicep", "yamlls", "rust_analyzer", "bashls", "eslint", "kotlin_lsp" })
+vim.lsp.enable({ "clangd", "lua_ls", "vtsls", "bicep", "yamlls", "rust_analyzer", "bashls", "eslint", "kotlin_lsp", "elmls", "elixirls", "eex" })
+
+-- ── HTML / HEEx / Tailwind ────────────────────────────────────────────────
+-- Emmet: `ul>li*3<CR>` style abbreviation expansion, surfaced through blink.cmp
+-- as a normal LSP source. This is the main "snippet" engine for markup.
+vim.lsp.config('emmet_language_server', {
+    filetypes = {
+        "html", "css", "eruby", "javascriptreact", "typescriptreact",
+        "vue", "svelte", "heex", "eex", "elixir",
+    },
+    init_options = {
+        -- HEEx uses {...} and <%= %>; keep Emmet from mangling them.
+        showSuggestionsAsSnippets = true,
+    },
+})
+
+-- Plain .html only. Deliberately NOT enabled for heex: this server parses
+-- documents as strict HTML and reports <%= %> / HEEx attrs as syntax errors.
+vim.lsp.config('html', {
+    filetypes = { "html" },
+})
+
+vim.lsp.config('cssls', {
+    filetypes = { "css", "scss", "less" },
+})
+
+-- Tailwind v4 (CSS-first config: no tailwind.config.js, so point the server
+-- at app.css via the stylesheet entrypoint and mark heex as a class context).
+vim.lsp.config('tailwindcss', {
+    filetypes = {
+        "html", "css", "heex", "eex", "elixir",
+        "javascriptreact", "typescriptreact", "svelte", "vue",
+    },
+    root_markers = { "assets/css/app.css", "tailwind.config.js", "mix.exs", ".git" },
+    settings = {
+        tailwindCSS = {
+            -- Teach the server where Tailwind classes live in Elixir source:
+            -- class="..." in HEEx, plus the common ~H sigil / class: helpers.
+            includeLanguages = {
+                elixir = "html-eex",
+                eelixir = "html-eex",
+                heex = "html-eex",
+            },
+            experimental = {
+                classRegex = {
+                    'class[:=]\\s*"([^"]*)"',
+                    'class[:=]\\s*\'([^\']*)\'',
+                },
+            },
+        },
+    },
+})
+
+vim.lsp.enable({ "emmet_language_server", "html", "cssls", "tailwindcss" })
 -- map("n", "<Leader>cf", vim.lsp.buf.format)
 map("n", "<Leader>e", ":Oil<CR>")
 
@@ -100,6 +167,9 @@ map("n", "<Leader>e", ":Oil<CR>")
 require('gitsigns').setup({})
 require('oil').setup()
 require('mason').setup()
+-- Mason installs to its own bin dir which isn't on the shell PATH; conform and
+-- other tool runners shell out by name, so make those binaries findable.
+vim.env.PATH = vim.fn.stdpath("data") .. "/mason/bin:" .. vim.env.PATH
 require('blink.cmp').setup({
     fuzzy = { implementation = 'prefer_rust_with_warning' },
     signature = { enabled = true },
@@ -133,7 +203,23 @@ require('blink.cmp').setup({
         },
     },
 
-    sources = { default = { "lsp" } }
+    sources = {
+        default = { "lsp" },
+        providers = {
+            -- Emmet abbreviations (`ul>li*3`) score poorly under the default
+            -- fuzzy matcher because they aren't prefix-like. Boost them so they
+            -- don't get buried under LSP items in markup buffers.
+            lsp = {
+                score_offset = function(ctx)
+                    local ft = vim.bo[ctx.bufnr or 0].filetype
+                    if ft == "html" or ft == "heex" or ft == "eex" then
+                        return 2
+                    end
+                    return 0
+                end,
+            },
+        },
+    },
 })
 
 local actions = require('fzf-lua.actions')
@@ -165,15 +251,19 @@ require('fzf-lua').setup({
 
 require("conform").setup({
     formatters_by_ft = {
-        javascript      = { "eslint_d", "prettier_d" },
-        javascriptreact = { "eslint_d", "prettier_d" },
+        javascript      = { "eslint_d", "prettierd" },
+        javascriptreact = { "eslint_d", "prettierd" },
         typescript      = { "prettierd" },
-        typescriptreact = { "eslint_d", "prettier_d" },
-        json            = { "prettier_d" },
-        yaml            = { "prettier_d" },
-        markdown        = { "prettier_d" },
-        css             = { "prettier_d" },
-        html            = { "prettier_d" },
+        typescriptreact = { "eslint_d", "prettierd" },
+        json            = { "prettierd" },
+        yaml            = { "prettierd" },
+        markdown        = { "prettierd" },
+        css             = { "prettierd" },
+        html            = { "prettierd" },
+        elm             = { "elm_format" },
+        scheme          = { "scmindent" },
+        elixir          = { "mix" },
+        heex            = { "mix" },
     },
 
     format_on_save = function(bufnr)
@@ -203,6 +293,27 @@ end, { desc = "Format + organize imports" })
 map("n", "<leader>ff", '<cmd>FzfLua files<CR>')
 map("n", "<leader>sg", '<cmd>FzfLua live_grep<CR>')
 map("n", "<leader>sb", '<cmd>FzfLua grep_curbuf<CR>')
+
+vim.api.nvim_create_autocmd("VimEnter", {
+    once = true,
+    callback = function()
+        local no_args = vim.fn.argc() == 0
+        local single_dir = vim.fn.argc() == 1
+            and (vim.fn.isdirectory(vim.fn.argv(0)) == 1 or vim.fn.argv(0):match("^oil://") ~= nil)
+        if not (no_args or single_dir) then
+            return
+        end
+        vim.schedule(function()
+            vim.cmd("enew")
+            for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+                if vim.bo[buf].filetype == "oil" then
+                    vim.api.nvim_buf_delete(buf, { force = true })
+                end
+            end
+            require("fzf-lua").files()
+        end)
+    end,
+})
 
 -- Prevent from opening quick fix list with multiple options
 vim.keymap.set("n", "gd", function()
@@ -239,7 +350,7 @@ map("n", "<leader>cr", vim.lsp.buf.rename)
 
 map("n", "<C-w>a", vim.lsp.buf.code_action, { silent = true, desc = "Code actions" })
 
-map('n', '<C-t>', "<cmd>term<cr>")
+map('n', '<leader>t', "<cmd>term<cr>")
 
 -- Gitsigns keymaps
 map("n", "<leader>ghr", require("gitsigns").reset_hunk, { desc = "Git: revert hunk" })
@@ -304,6 +415,9 @@ vim.lsp.config('vtsls', {
     },
 })
 
+
+require('no-neck-pain').setup({ width = 120 })
+require('nvim-autopairs').setup()
 
 require('miniharp').setup({
     autoload = true,         -- load marks for this cwd on startup (default: true)
